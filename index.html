@@ -575,7 +575,8 @@
     function renderMapStatuses() {
       mapZones.forEach(zone => {
         zone.group.querySelector('.zone-status-markers')?.remove();
-        const reports = reportsForZone(zone.code, zone.name);
+        const reports = reportsForZone(zone.code, zone.name)
+          .filter(item => !isItemClosed(item));
         const statuses = Object.keys(STATUS_COLORS).map(type => ({
           type, count: reports.filter(item => normalizeType(item.type) === type).length
         })).filter(status => status.count > 0);
@@ -719,6 +720,19 @@
       try { localStorage.setItem(STATUS_STORAGE_KEY, JSON.stringify(saved)); }
       catch (_) { /* หากเบราว์เซอร์ปิดการจัดเก็บ ยังเลือกสถานะในหน้าปัจจุบันได้ */ }
     }
+
+    // อ่าน Status ปัจจุบันจากข้อมูลเดิมหรือค่าที่บันทึกไว้ในเบราว์เซอร์
+    function getItemStatus(item) {
+      const saved = readSavedStatuses();
+      const key = statusStorageKey(item);
+      return item.status || saved[key] || '';
+    }
+
+    // รายการที่ Closed แล้วจะไม่ถูกนำไปนับในยอด Countermeasure / Kaizen
+    function isItemClosed(item) {
+      return getItemStatus(item) === 'Closed';
+    }
+
     function readSavedDates() {
       try { return JSON.parse(localStorage.getItem(DATE_STORAGE_KEY) || '{}'); }
       catch (_) { return {}; }
@@ -749,9 +763,7 @@
       return td;
     }
     function statusSelect(item) {
-      const saved = readSavedStatuses();
-      const key = statusStorageKey(item);
-      const selected = item.status || saved[key] || '';
+      const selected = getItemStatus(item);
       const td = document.createElement('td');
       td.className = 'status-cell';
       const select = document.createElement('select');
@@ -779,6 +791,8 @@
       select.addEventListener('change', () => {
         saveItemStatus(item, select.value);
         applyClass();
+        // อัปเดตยอดนับและจุดบนแผนผังทันทีเมื่อเปลี่ยน Status
+        loadDashboard();
       });
       td.appendChild(select);
       return td;
@@ -818,15 +832,24 @@
       }
     }
 
-        function loadDashboard() {
+    function loadDashboard() {
       const countermeasure = document.getElementById('alarmCount');
       const kaizen = document.getElementById('normalCount');
+
+      // นับเฉพาะรายการที่ยังไม่ Closed
+      const activeData = data.filter(item => !isItemClosed(item));
+
       if (countermeasure) {
-        countermeasure.textContent = data.filter(item => normalizeType(item.type) === 'Countermeasure').length;
+        countermeasure.textContent = activeData.filter(
+          item => normalizeType(item.type) === 'Countermeasure'
+        ).length;
       }
       if (kaizen) {
-        kaizen.textContent = data.filter(item => normalizeType(item.type) === 'Kaizen').length;
+        kaizen.textContent = activeData.filter(
+          item => normalizeType(item.type) === 'Kaizen'
+        ).length;
       }
+
       renderMapStatuses();
       renderTable();
     }
