@@ -113,6 +113,13 @@
     .report-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
     .report-dates dt { color: var(--muted); font-size: 12px; }
     .report-dates dd { margin: 3px 0 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+    .filter-manager { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+    .filter-manager button { border:1px solid #c8d5e8; background:#f5f8fc; color:#174b83; border-radius:6px; padding:8px 11px; cursor:pointer; }
+    .filter-manager .reset-filter { background:#fff4f3; color:#b4232c; border-color:#efc4c6; }
+    .advanced-filters { flex-basis:100%; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:12px; margin-top:4px; background:#f5f8fc; border:1px solid #dbe4f0; border-radius:8px; }
+    .advanced-filters[hidden] { display:none; }
+    .advanced-filters input, .advanced-filters select { min-width:130px; padding:7px; border:1px solid #cbd5e1; border-radius:5px; }
+    @media (max-width:600px) { .advanced-filters { align-items:stretch; } .advanced-filters label { flex-basis:100%; } }
     noscript { display: block; padding: 30px; color: #8e2029; }
     @media (max-width: 1050px) {
       .header { flex-wrap: wrap; gap: 12px; }
@@ -200,15 +207,18 @@
     <section class="alarm-section" aria-labelledby="alarmHeading">
       <div class="alarm-head">
         <h2 id="alarmHeading">ALARM LIST · รายการสิ่งผิดปกติ</h2>
-        <div class="filters">
+        <div class="filters filter-manager">
           <label for="areaSearch">ค้นหา</label>
           <input id="areaSearch" type="search" placeholder="พื้นที่ / รายละเอียด / ผู้รับผิดชอบ">
           <label for="typeFilter">ประเภท</label>
-          <select id="typeFilter">
-            <option value="all">ทั้งหมด</option>
-            <option value="Countermeasure">Countermeasure</option>
-            <option value="Kaizen">Kaizen</option>
-          </select>
+          <select id="typeFilter"><option value="all">ทั้งหมด</option><option value="Countermeasure">Countermeasure</option><option value="Kaizen">Kaizen</option></select>
+          <button type="button" id="toggleAdvancedFilter" aria-expanded="false">ตัวกรองเพิ่มเติม ▾</button>
+          <button type="button" id="resetFilters" class="reset-filter">ล้างตัวกรอง</button>
+          <div id="advancedFilters" class="advanced-filters" hidden>
+            <label for="statusFilter">Status</label>
+            <select id="statusFilter"><option value="all">ทั้งหมด</option><option value="On Plan">On Plan</option><option value="Delay">Delay</option><option value="Closed">Closed</option></select>
+            <label for="responsibleFilter">ผู้รับผิดชอบ</label><select id="responsibleFilter"><option value="all">ทั้งหมด</option></select>
+          </div>
         </div>
       </div>
       <div class="table-scroll">
@@ -689,12 +699,17 @@
     function renderTable() {
       const query = document.getElementById('areaSearch').value.trim().toLocaleLowerCase();
       const selectedType = document.getElementById('typeFilter').value;
+      const selectedStatus = document.getElementById('statusFilter').value;
+      const selectedResponsible = document.getElementById('responsibleFilter').value;
       const tbody = document.getElementById('alarmTableBody');
       tbody.replaceChildren();
-      const filtered = data.filter(item =>
-        (selectedType === 'all' || normalizeType(item.type) === selectedType) &&
-        `${item.areaCode || ''} ${item.area || ''} ${item.detail || ''} ${item.responsible || ''}`.toLocaleLowerCase().includes(query)
-      );
+      const filtered = data.filter(item => {
+        const itemStatus = getItemStatus(item);
+        return (selectedType === 'all' || normalizeType(item.type) === selectedType) &&
+          (selectedStatus === 'all' || itemStatus === selectedStatus) &&
+          (selectedResponsible === 'all' || String(item.responsible || '').trim() === selectedResponsible) &&
+          `${item.areaCode || ''} ${item.area || ''} ${item.detail || ''} ${item.responsible || ''}`.toLocaleLowerCase().includes(query);
+      });
       filtered.forEach(item => {
         const tr = document.createElement('tr');
         const area = document.createElement('td');
@@ -790,6 +805,20 @@
     loadDashboard(); updateDateTime(); setInterval(updateDateTime, 1000); setZoom(1);
     document.getElementById('areaSearch').addEventListener('input', renderTable);
     document.getElementById('typeFilter').addEventListener('change', renderTable);
+    ['statusFilter','responsibleFilter'].forEach(id => document.getElementById(id).addEventListener('change', renderTable));
+    document.getElementById('toggleAdvancedFilter').addEventListener('click', () => {
+      const panel = document.getElementById('advancedFilters'), button = document.getElementById('toggleAdvancedFilter');
+      panel.hidden = !panel.hidden; button.setAttribute('aria-expanded', String(!panel.hidden));
+      button.textContent = panel.hidden ? 'ตัวกรองเพิ่มเติม ▾' : 'ซ่อนตัวกรองเพิ่มเติม ▴';
+    });
+    document.getElementById('resetFilters').addEventListener('click', () => {
+      ['areaSearch','typeFilter','statusFilter','responsibleFilter'].forEach(id => document.getElementById(id).value = id === 'areaSearch' ? '' : 'all');
+      renderTable();
+    });
+    const responsibleFilter = document.getElementById('responsibleFilter');
+    [...new Set(data.map(item => String(item.responsible || '').trim()).filter(Boolean))].sort((a,b) => a.localeCompare(b,'th')).forEach(name => {
+      const option = document.createElement('option'); option.value = name; option.textContent = name; responsibleFilter.appendChild(option);
+    });
     document.getElementById('zoomIn').addEventListener('click', () => setZoom(zoom + 0.25));
     document.getElementById('zoomOut').addEventListener('click', () => setZoom(zoom - 0.25));
     document.querySelectorAll('[data-view]').forEach(button => {
